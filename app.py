@@ -1,4 +1,5 @@
 import os
+import base64
 import requests
 import pandas as pd
 import streamlit as st
@@ -17,6 +18,13 @@ def get_api_key():
         return os.getenv("OPENWEATHER_API_KEY", "")
 
 API_KEY = get_api_key()
+
+def gambar_ke_base64(path_gambar):
+    try:
+        with open(path_gambar, "rb") as file_gambar:
+            return base64.b64encode(file_gambar.read()).decode("utf-8")
+    except FileNotFoundError:
+        return None
 
 GUNUNG_DATA = {
 
@@ -626,17 +634,6 @@ def render_status_box(kelas, teks):
 if "riwayat" not in st.session_state:
     st.session_state.riwayat = []
 
-st.markdown("""
-<div class="hero-card">
-    <div class="hero-kicker">Sistem Prediksi Cuaca Pendakian</div>
-    <div class="hero-title">Prediksi Cuaca Gunung Indonesia</div>
-    <div class="hero-desc">
-        Aplikasi ini membantu memperkirakan kondisi cuaca gunung, menilai tingkat keamanan aktivitas,
-        memberi rekomendasi perlengkapan, dan menampilkan prakiraan per jam agar rencana pendakian lebih siap.
-    </div>
-</div>
-""", unsafe_allow_html=True)
-
 with st.sidebar:
     st.subheader("Pengaturan Pencarian")
 
@@ -652,7 +649,9 @@ with st.sidebar:
         "Pilih tanggal",
         value=today,
         min_value=today,
-        max_value=max_date
+        max_value=max_date,
+        format="YYYY/MM/DD",
+        help="Tanggal hanya tersedia dari hari ini sampai 5 hari ke depan."
     )
 
     jam = st.slider(
@@ -670,7 +669,62 @@ with st.sidebar:
 
     cari = st.button("Cari Prediksi", use_container_width=True)
 
-    st.caption("Catatan: data ini menggunakan API OpenWeather gratis yang biasanya tersedia sampai sekitar 5 hari ke depan dengan jeda 3 jam.")
+    st.caption(
+        f"Data tersedia dari {today.strftime('%Y/%m/%d')} sampai "
+        f"{max_date.strftime('%Y/%m/%d')} dengan jeda prakiraan sekitar 3 jam."
+    )
+
+# Tampilan awal: hero hijau dengan teks.
+# Setelah tombol Cari Prediksi ditekan: foto gunung saja tanpa teks.
+if cari:
+    gunung_hero = gunung
+elif "hasil" in st.session_state:
+    gunung_hero = st.session_state.hasil["gunung"]
+else:
+    gunung_hero = None
+
+if gunung_hero:
+    base_dir = os.path.dirname(os.path.abspath(__file__))
+    nama_file_gambar = f"{gunung_hero.lower()}.jpg"
+    path_gambar = os.path.join(base_dir, "images", nama_file_gambar)
+    gambar_base64 = gambar_ke_base64(path_gambar)
+
+    if gambar_base64:
+        st.markdown(
+            f"""
+            <div class="hero-card" style="
+                min-height: 310px;
+                padding: 0;
+                background-image: url('data:image/jpeg;base64,{gambar_base64}');
+                background-size: cover;
+                background-position: center;
+                background-repeat: no-repeat;
+            "></div>
+            """,
+            unsafe_allow_html=True
+        )
+    else:
+        st.markdown(
+            """
+            <div class="hero-card" style="min-height: 310px; padding: 0;"></div>
+            """,
+            unsafe_allow_html=True
+        )
+        st.warning(f"Gambar {gunung_hero} tidak ditemukan di folder images.")
+else:
+    st.markdown(
+        """
+        <div class="hero-card">
+            <div class="hero-kicker">Sistem Prediksi Cuaca Pendakian</div>
+            <div class="hero-title">Prediksi Cuaca Gunung Indonesia</div>
+            <div class="hero-desc">
+                Aplikasi ini membantu memperkirakan kondisi cuaca gunung, menilai tingkat keamanan aktivitas,
+                memberi rekomendasi perlengkapan, dan menampilkan prakiraan per jam agar rencana pendakian lebih siap.
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True
+    )
 
 if not API_KEY:
     st.error("API key belum ditemukan. Buat file .streamlit/secrets.toml lalu isi OPENWEATHER_API_KEY.")
